@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#ffffff">
+<title>AI时代的内核维护智能化实践　现场提词</title>
+<style>
+:root{color-scheme:light;--blue:#006bb3;--ink:#14364e;--teal:#006f68;--sub:#536d81;--line:#d6e4ec;--rail:clamp(245px,22vw,316px);--size:24px;--pad:clamp(18px,2.7vw,58px);font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;color:var(--ink);background:white;font-size:16px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0}
+button{font:inherit;font-size:14px;letter-spacing:.01em;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:8px;min-height:39px;white-space:nowrap;padding:0 11px;cursor:pointer;color:var(--ink);background:none;touch-action:manipulation}
+button:disabled{opacity:.42;cursor:default}
+button:hover:not(:disabled){background:#e8f4fd;color:#005990}
+button:focus-visible,main:focus-visible{outline:3px solid #008eaf;outline-offset:-3px}
+button.solid{background:var(--blue);color:white;font-weight:600}
+button.solid:hover:not(:disabled){background:#005c97;color:white}
+button.outlined{border-color:#c3d6e1}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+h1,h2,p{margin:0}
+strong,.mono,button{font-variant-numeric:tabular-nums}
+#app{height:100vh;height:100dvh;display:grid;grid-template-columns:var(--rail) minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+#app.closed{--rail:0px}
+header{grid-area:1/1/2/-1;display:flex;align-items:center;gap:14px;min-height:63px;padding:7px 24px 7px 15px;border-bottom:1px solid var(--line);background:white}
+#menu{color:var(--blue);font-size:17px;font-weight:700}
+#menu svg{width:22px;height:22px}
+#deck{padding-left:20px;border-left:1px solid #cadde6;font-weight:600;font-size:16px;flex:1}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#speaker{font-size:14px;color:var(--sub);margin-left:auto}
+#keyboard{font-size:13px;color:var(--sub)}
+#slot{grid-area:2/1/-1/2;overflow:hidden}
+nav{height:100%;display:flex;flex-direction:column;background:#f5f9fc;border-right:1px solid var(--line);overflow:hidden}
+nav>div:first-child{display:flex;align-items:center;justify-content:space-between;padding:17px 20px 11px}
+nav h2{font-size:15px;letter-spacing:.04em}
+nav small{color:var(--sub)}
+#list{overflow:auto;overscroll-behavior:contain;padding:0 10px 12px;scrollbar-width:thin;min-height:0}
+#list button{width:100%;display:grid;grid-template-columns:25px minmax(0,1fr) 41px;gap:8px;text-align:left;line-height:1.52;padding:11px 8px;white-space:normal;font-size:14px;min-height:47px;overflow-wrap:anywhere;color:#304f65}
+#list .num{font-weight:600;color:#577186;text-align:center;font-size:13px}
+#list time{font-size:12px;text-align:right;color:var(--sub)}
+#list button[aria-current=page]{color:#005693;background:#deeffd;font-weight:bold;box-shadow:inset 3px 0 var(--blue)}
+#list button[aria-current=page] .num,#list button[aria-current=page] time{color:#005693}
+nav footer{margin-top:auto;padding:14px 20px max(14px,env(safe-area-inset-bottom));border-top:1px solid var(--line);font-size:13px;line-height:1.8;color:var(--sub)}
+#plan{font-size:14px;color:var(--ink);font-weight:600}
+#clocks,.tools{display:flex;align-items:center;gap:clamp(10px,1.5vw,24px);border-bottom:1px solid var(--line);background:white}
+#clocks{grid-area:2/2/3/3;padding:11px 6px 13px var(--pad);position:relative}
+.clock{white-space:nowrap;flex:none}
+.clock>div{display:flex;align-items:baseline;gap:6px}
+.clock strong{font-size:23px;line-height:1.25;font-family:ui-monospace,Consolas,monospace;letter-spacing:-.02em}
+.clock small{font-size:13px;color:var(--sub)}
+.clock label{font-size:12px;line-height:1.3;display:block;color:var(--sub);font-weight:500;margin-bottom:2px}
+.clock.warn strong,.clock.warn label{color:#a5520a}
+.clock.late strong,.clock.late label{color:#b73522}
+#total{color:var(--blue)}
+#pageClock{color:var(--teal)}
+#timerBtns{display:flex;gap:3px;align-items:center}
+#start{min-width:99px}
+#start.running{background:var(--teal)}
+#reset{color:var(--sub);padding:0 9px}
+#timebar{grid-area:2/2/3/-1;position:relative;align-self:end;height:3px;pointer-events:none}
+#timebar:after{content:"";position:absolute;left:var(--limit);bottom:0;height:6px;width:1px;background:#8aacbe}
+#progress{height:100%;background:var(--blue);width:0}
+.tools{grid-area:2/3/3/-1;padding-right:var(--pad)}
+#mode,#font{display:flex;align-items:center;justify-content:center}
+#mode{background:#f2f6fa;border-radius:8px;padding:3px;gap:1px}
+#mode button{border-radius:6px;padding:0 13px;min-height:34px}
+#mode button[aria-pressed=true]{background:white;color:#005c9c;box-shadow:0 1px 4px #063b5829;font-weight:700}
+#font button{padding:0 9px;font-weight:600;font-size:17px;letter-spacing:-.02em}
+#fontValue{font-size:13px;color:var(--sub);width:24px;display:inline-block;text-align:center}
+main{grid-area:3/2/4/-1;overflow:auto;overscroll-behavior:contain;min-height:0;background:white}
+article{width:100%;max-width:1030px;padding:clamp(24px,4.4vh,55px) var(--pad) 52px;margin:auto;overflow-wrap:anywhere;line-break:strict}
+.eyebrow{display:flex;align-items:center;gap:15px;flex-wrap:wrap;font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
+#pageTag{font-size:16px;font-weight:700;color:var(--blue)}
+h1{margin:9px 0 20px;font-size:clamp(24px,2.3vw,34px);line-height:1.42;color:#0b3858;letter-spacing:-.01em}
+#hint{display:flex;align-items:baseline;gap:16px;padding:12px 17px;background:#eef8f7;border-left:3px solid #0d9289;color:#275d61;font-size:clamp(16px,calc(var(--size)*.72),26px);line-height:1.66;margin-bottom:23px}
+#hint b,.caption{font-size:14px;line-height:1.5;font-weight:700;color:var(--teal)}
+#hint b{white-space:nowrap;flex-shrink:0}
+#bodyText,#bridge,#key{color:#102f45;font-size:var(--size);line-height:1.78;white-space:pre-wrap;letter-spacing:.005em}
+#bodyText p+p{margin-top:.82em}
+#key{font-size:calc(var(--size)*1.13);font-weight:600;line-height:1.68;margin-top:6px}
+#bridgeBlock{border-top:1px solid var(--line);padding-top:17px;margin-top:25px}
+#bridgeBlock .caption{color:var(--blue);display:flex;align-items:center;gap:6px;margin-bottom:5px}
+#bridge{color:#075f9a}
+#turn{grid-area:4/2/5/-1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px var(--pad) max(12px,env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
+#coming{font-size:14px;color:var(--sub);display:flex;gap:12px;align-items:center}
+#coming b{color:var(--teal);flex-shrink:0}
+#flip{display:flex;align-items:center;justify-content:space-between;gap:13px;flex-shrink:0}
+#flip button{font-weight:600;min-height:43px;padding:0 16px}
+#marker{font-size:14px;color:var(--sub);text-align:center;min-width:62px}
+#marker strong{font-size:18px;color:var(--blue)}
+dialog{border:none;background:white;color:var(--ink);border-radius:14px;padding:24px;max-width:min(420px,92vw);box-shadow:0 14px 56px #0a345836}
+dialog::backdrop{background:#0b293e66}
+dialog h2{font-size:20px}
+dialog p{margin:14px 0;color:var(--sub);font-size:15px;line-height:1.7}
+dialog form{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:12px 20px;font-size:14px}
+dt{font-family:ui-monospace,monospace;color:var(--blue)}
+dd{margin:0}
+#drawer{border-radius:0;inset:0 auto 0 0;max-width:94vw;width:360px;height:100%;max-height:none;padding:0;margin:0}
+#closeMenu{font-size:14px}
+#drawer nav>div:first-child{padding-top:max(9px,env(safe-area-inset-top))}
+.sr{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
+@media(max-width:1160px){
+ #reset .txt{display:none}#start{min-width:auto}
+ #clocks,.tools{gap:12px}.clock strong{font-size:21px}
+ #mode button{padding:0 10px}
+ #clocks{padding-left:20px}.tools{padding-right:17px}
+}
+@media(max-width:1010px){:root{--rail:0px;--pad:clamp(17px,4vw,39px)}header{padding-inline:10px 15px}#deck{font-size:15px}#speaker{display:none}#clocks{padding-left:var(--pad)}.tools{padding-right:var(--pad)}}
+@media(max-width:720px){
+ #app{grid-template-rows:auto auto minmax(0,1fr) auto}
+ header{grid-column:1/3;padding:3px 0 3px 5px;min-height:50px;gap:5px}
+ #menu{padding:0 8px;font-size:15px}#keyboard,#deck{display:none}
+ .tools{grid-row:1;padding:4px 9px 4px 0;gap:7px}
+ #mode button{padding:0 12px}
+ #font button{padding:0 8px;font-size:16px}
+ #clocks{grid-column:2/-1;padding:8px var(--pad) 10px;gap:14px}
+ #timerBtns{margin-left:auto}
+ #start{font-size:14px;min-height:40px;padding:0 13px}
+ .clock strong{font-size:20px}.clock small{font-size:12px}
+ #turn{padding:8px var(--pad) max(8px,env(safe-area-inset-bottom))}
+ #coming{display:none}#flip{width:100%}
+ article{padding-top:18px;padding-bottom:32px}
+ h1{font-size:23px;margin:6px 0 15px}
+ .eyebrow{font-size:13px;gap:12px}#pageTag{font-size:14px}
+ #hint{display:block;margin-bottom:17px;padding:10px 13px;font-size:clamp(15px,calc(var(--size)*.8),25px)}
+ #hint b{display:block;margin-bottom:3px;font-size:13px}
+ #bodyText,#bridge{line-height:1.72}
+}
+@media(max-width:440px){
+ #start .wide{display:none}#start{padding:0 10px;gap:4px}#reset{padding-inline:7px}
+ #fontValue{display:none}#font button{padding-inline:9px}
+ #mode button{padding-inline:10px}
+ #clocks{gap:12px;padding-inline:13px}.clock>div{gap:3px}
+}
+@media(max-width:365px){
+ #menu .txt{display:none}#menu:after{content:"目录"}#menu{gap:3px}
+ #clocks{gap:8px;padding-inline:8px}#timerBtns{gap:0}
+ .clock strong{font-size:17px}.clock small{font-size:11px}.clock label{font-size:11.5px}
+ #start{padding-inline:7px}#reset{padding-inline:6px}#flip button{padding-inline:10px}
+ .tools{padding-right:4px;gap:3px}#mode button{padding-inline:7px}
+}
+@media(max-height:500px) and (min-width:620px){
+ header{min-height:41px;padding-block:1px}#clocks{padding-block:4px 7px}
+ #turn{padding-block:4px}#flip button{min-height:36px}article{padding-top:12px}
+}
+
+#topic{font-weight:650;color:var(--teal)}
+#outline{margin:.7em 0 .1em;padding-left:1.6em;line-height:1.65;font-size:calc(.94 * var(--size));color:#18374a}
+#outline li{padding-left:.2em;margin-bottom:.34em;overflow-wrap:anywhere}
+#outline li::marker{color:var(--blue);font-weight:650;font-size:.85em}
+#shortBlock #key{line-height:1.55;font-size:calc(1.06 * var(--size))}
+@media(max-width:720px){
+ #topic{font-size:13px}
+ .eyebrow{column-gap:10px;row-gap:4px}
+ #outline{padding-left:1.25em}
+}
+@media(min-width:721px) and (max-width:835px){
+ #clocks{gap:10px;padding-left:12px}
+ .clock>div{gap:3px}
+ .clock small{font-size:12px}
+ .clock strong{font-size:19px}
+ #timerBtns{gap:1px}
+ #start{padding-left:8px;padding-right:8px}
+ .tools{gap:6px;padding-right:10px}
+}
+
+.plain {max-width:50rem;margin:auto;padding:1.5rem;line-height:1.85;font-size:1.22rem;overflow-wrap:anywhere}
+.plain h2 {font-size:1.32rem;color:var(--blue);margin:1.6rem 0 .4rem;line-height:1.5}
+.plain p {margin:.65em 0}
+.plain small {color:var(--sub)}
+.plain .prompt {color:var(--teal)}
+#app {display:none}
+.live #app {display:grid}
+.live .plain {display:none}
+@media print{
+ .live #app, dialog {display:none!important}
+ .live .plain {display:block}
+ .plain {padding:0;font-size:12pt;line-height:1.55}
+ .plain h1 {font-size:18pt}
+ .plain h2 {font-size:14pt;break-after:avoid}
+ .plain p {break-inside:avoid}
+ .plain section {break-inside:avoid}
+}
+@media(min-width:721px){
+ article.dense{padding:14px var(--pad) 12px}
+ .dense h1{font-size:23px;margin:4px 0 9px}
+ .dense #hint{padding:6px 12px;line-height:1.4;margin-bottom:11px;font-size:clamp(14px,calc(var(--size)*.85),20px)}
+ .dense #bodyText,.dense #bridge,.dense #outline,.dense #shortBlock #key{line-height:1.42}
+ .dense #bodyText p+p{margin-top:.42em}
+ .dense #bridgeBlock{padding-top:8px;margin-top:10px;line-height:1.42;font-size:var(--size)}
+ .dense #bridgeBlock .caption,.dense #bridge{display:inline}
+ .dense #bridgeBlock .caption{margin-right:8px}
+ .dense #bridgeBlock svg{display:none}
+}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#auto{font-size:13px;padding:0 7px;min-height:36px;border:1px solid var(--line)}
+#auto[aria-pressed=true]{color:var(--blue);background:#e8f4ff;border-color:#cde6f8;font-weight:650}
+#flip{gap:10px}
+#flip #next{min-width:170px;min-height:50px;font-size:19px;gap:12px}
+#next svg{width:24px;height:24px;stroke-width:2.4}
+#steps{display:none}
+#next:active:not(:disabled){background:#003f7a;transform:translateY(1px)}
+#next:disabled{background:#e7f1f4;color:var(--teal);opacity:1}
+#next:disabled svg{display:none}
+@media(max-width:1010px) and (min-width:721px){
+ #fontValue{display:none}#font button{padding-inline:6px}
+ #mode button{padding-inline:7px}
+ #reset{padding-inline:4px}
+}
+@media(max-width:720px),(max-height:500px) and (max-width:1010px){
+ :root{--pad:clamp(12px,3.7vw,22px);--blue:#075fd2;--ink:#122f48;--teal:#007363}
+ body{overflow:hidden}
+ header{grid-column:1/3;padding:0 0 0 5px;min-height:44px;border:none}
+ #deck,#speaker,#keyboard,#menu:after,#fontValue,#reset .txt,#start .wide{display:none}
+ #menu .txt{display:inline}
+ #menu{gap:5px;font-size:14px;padding:0 7px}
+ #menu svg{width:20px;height:20px}
+ .tools{grid-row:1;gap:10px;padding:2px 6px 2px 0;border:none}
+ #font{gap:1px}
+ #font button{height:38px;min-height:0;font-size:16px;padding:0 8px}
+ #font #auto{font-size:13px;padding:0 8px;min-height:32px;height:32px}
+ #mode{padding:2px}
+ #mode button{font-size:14px;padding:0 11px;min-height:33px}
+ #clocks{grid-column:2/-1;padding:1px 6px 4px var(--pad);gap:clamp(9px,4vw,24px);border:none}
+ .clock label{font-size:11px;line-height:1.15;margin:0}
+ .clock strong{font-size:18px;line-height:1.2}
+ .clock small{font-size:11px}
+ .clock>div{align-items:baseline;gap:3px}
+ #timerBtns{margin-left:auto;gap:2px}
+ #start{padding:0 10px;font-size:14px;gap:4px;min-height:36px;background:#edf5ff;color:#0759b5}
+ #start.running{color:#006759;background:#e0f6ee}
+ #reset{min-width:36px;min-height:36px;padding:0 6px}
+ #timebar{height:2px;background:#e5eef5}
+ #timebar:after{height:3px}
+ #turn{display:grid;grid-template-columns:1fr;gap:7px;padding:0 var(--pad) max(9px,env(safe-area-inset-bottom));border:none}
+ #steps{display:flex;gap:3px;height:4px}
+ #steps span{flex:1;background:#dce7ef;border-radius:3px}
+ #steps .done{background:#86b8ed}
+ #steps .here{background:var(--blue)}
+ #coming{display:none}
+ #flip{display:grid;grid-template-columns:1fr auto 2.1fr;gap:10px;width:100%}
+ #flip button,#flip #next{min-height:54px;border-radius:12px;min-width:0;padding:0 6px}
+ #flip #prev{font-size:15px;gap:2px;color:#345572}
+ #flip #next{font-size:21px;letter-spacing:.04em}
+ #marker{min-width:46px;font-size:13px}
+ #marker strong{font-size:17px}
+ main{scrollbar-width:none}
+ main::-webkit-scrollbar{display:none}
+ article{padding:12px var(--pad) 9px;--space:12px;--leading:1.55;--para:.56em;--cue-pad:8px;--title:clamp(19px,5.45vw,24px)}
+ .eyebrow{font-size:12px;gap:8px;line-height:1.3}
+ #pageTag{font-size:13px}
+ #topic{font-size:12px}
+ #planned{margin-left:auto}
+ h1{font-size:var(--title);margin:5px 0 var(--space);line-height:1.25;text-wrap:balance}
+ #hint{display:block;background:#edf8f5;border-left:3px solid #16a085;padding:var(--cue-pad) 9px;margin-bottom:var(--space);font-size:clamp(12px,calc(var(--size)*.84),18px);line-height:1.4;border-radius:0 6px 6px 0}
+ #hint b{display:inline;font-size:.94em;line-height:inherit;margin-right:.6em}
+ #bodyText,#bridge,#outline,#shortBlock #key{font-size:var(--size);line-height:var(--leading);letter-spacing:0;color:#0e2539}
+ #bodyText p+p{margin-top:var(--para)}
+ #bridgeBlock{padding-top:calc(var(--space)*.65);margin-top:var(--space);color:#005bb7}
+ #bridgeBlock .caption{display:inline;line-height:inherit;font-size:.85em;margin-right:.55em}
+ #bridgeBlock .caption svg{display:none}
+ #bridge{display:inline;color:#05569e;font-weight:500}
+ #bridgeBlock{font-size:var(--size);line-height:var(--leading)}
+ #outline{margin:var(--para) 0 0;padding-left:1.4em}
+ #outline li{margin-bottom:0}
+ #outline li+li{margin-top:var(--para)}
+ #shortBlock .caption{font-size:13px}
+ article.dense{--space:7px;--leading:1.38;--para:.33em;--cue-pad:5px;--title:18px;padding-block:7px}
+ article.tight{--space:5px;--leading:1.26;--para:.24em;--cue-pad:3px;--title:16px;padding:4px 10px}
+ .tight h1{margin-top:2px}
+ .tight #hint{line-height:1.24;padding-inline:6px}
+ .tight #bridgeBlock{margin-top:4px;padding-top:3px}
+}
+@media(max-width:355px){
+ .tools{gap:4px;padding-right:3px}
+ #mode button{padding:0 8px}
+ #font button,#font #auto{padding-inline:6px}
+ #menu{padding-inline:3px;gap:3px}
+ #clocks{padding-inline:8px 3px;gap:9px}
+ .clock strong{font-size:16px}
+ #start{padding-inline:6px}
+ #flip{gap:7px}
+ #flip #prev svg{display:none}
+}
+@media(max-height:670px) and (max-width:1010px){
+ header{min-height:39px}
+ .tools{padding-block:0}
+ #turn{gap:5px;padding-bottom:max(5px,env(safe-area-inset-bottom))}
+ #flip button,#flip #next{min-height:46px}
+ #clocks{padding-block:0 3px}
+}
+@media(max-height:500px) and (min-width:620px) and (max-width:1010px){
+ #app{grid-template-columns:0 auto 1fr auto;grid-template-rows:auto 2px minmax(0,1fr) auto}
+ #clocks{grid-area:1/3/2/4;gap:10px;padding:0 8px}
+ .tools{grid-column:4/-1}
+ #flip button,#flip #next{min-height:40px}
+}
+@media print{body{overflow:visible}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<button id="menu" aria-controls="navigation" aria-label="显示或隐藏目录" title="显示或隐藏目录"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg><span class="txt">目录</span></button>
+<span class="truncate" id="deck"></span><span id="speaker"></span>
+<button id="keyboard" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 14h8"/></svg>快捷键</button>
+</header>
+<aside id="slot">
+<nav id="navigation" aria-label="讲稿目录">
+<div><h2>演讲顺序</h2><small id="length"></small><button id="closeMenu" hidden>关闭目录</button></div>
+<div id="list"></div>
+<footer><div id="plan"></div><div id="identity"></div></footer>
+</nav>
+</aside>
+<section id="clocks" aria-label="演讲计时">
+<div class="clock" id="total"><label id="totalLabel" for="totalTime">全场用时</label><div><strong id="totalTime" role="timer" aria-labelledby="totalLabel">00:00</strong><small id="totalGoal"></small></div></div>
+<div class="clock" id="pageClock"><label id="pageLabel" for="pageTime">本页用时</label><div><strong id="pageTime" role="timer" aria-labelledby="pageLabel">00:00</strong><small id="pageGoal"></small></div></div>
+<div id="timerBtns">
+<button id="start" class="solid" aria-keyshortcuts="Space T"><svg aria-hidden="true" viewBox="0 0 24 24"><path id="symbol" d="M6 4 19 12 6 20Z" fill="currentColor"/></svg><span><span id="action">开始</span><span class="wide">计时</span></span></button>
+<button id="reset" title="重置计时" aria-label="重置计时" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg><span class="txt">重置</span></button>
+</div>
+</section>
+<div class="tools">
+<div id="mode" role="group" aria-label="讲稿视图"><button id="full" aria-pressed="true">全文</button><button id="brief" aria-pressed="false">提要</button></div>
+<div id="font" role="group" aria-label="讲稿字号"><button id="less" title="缩小字号" aria-label="缩小字号">A−</button><span class="mono" id="fontValue"></span><button id="auto" aria-pressed="true" title="根据屏幕自动调整字号" aria-label="自动适应本页">自动</button><button id="more" title="放大字号" aria-label="放大字号">A+</button></div>
+</div>
+<div id="timebar" aria-hidden="true"><div id="progress"></div></div>
+<main id="reader" tabindex="0" aria-labelledby="title">
+<article>
+<div class="eyebrow"><span id="pageTag"></span><span id="topic"></span><span id="planned"></span></div>
+<h1 id="title" tabindex="-1"></h1>
+<aside id="hint"><b>讲述提示</b><span id="cue"></span></aside>
+<section id="shortBlock" hidden><div class="caption">这一页要讲清楚</div><p id="key"></p><ol id="outline"></ol></section>
+<div id="bodyText"></div>
+<section id="bridgeBlock"><div class="caption"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5v5q0 4 4 4h10m-5-5 5 5-5 5"/></svg><span id="bridgeLabel">转场口播</span></div><p id="bridge"></p></section>
+</article>
+</main>
+<footer id="turn">
+<div id="coming"><b id="comingLabel">下一页</b><span class="truncate" id="following"></span></div>
+<div id="steps" aria-hidden="true"></div>
+<div id="flip">
+<button id="prev" class="outlined" aria-keyshortcuts="ArrowLeft PageUp"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>上一页</button>
+<span class="mono" id="marker"><strong id="number"></strong> / <span id="endNumber"></span></span>
+<button id="next" class="solid" aria-keyshortcuts="ArrowRight PageDown"><span id="nextLabel">下一页</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div></footer>
+</div>
+<div class="sr" role="status" aria-live="polite" id="announce"></div>
+<dialog id="drawer" aria-label="演讲顺序"></dialog>
+<dialog id="shortcuts" aria-labelledby="shortTitle">
+<h2 id="shortTitle">快捷键</h2>
+<dl>
+<dt>← / →</dt><dd>上一页 / 下一页</dd>
+<dt>PageUp / PageDown</dt><dd>翻页</dd>
+<dt>↑ / ↓</dt><dd>滚动当前页</dd>
+<dt>空格或T</dt><dd>开始、暂停或继续计时</dd>
+<dt>M</dt><dd>切换全文与提要</dd>
+<dt>− / +</dt><dd>缩小或放大讲稿</dd>
+<dt>?</dt><dd>显示快捷键</dd>
+</dl>
+<p>全场与本页同步计时。返回讲过的页面时，本页时间接着累计。到时只提醒，手动翻页。</p>
+<form method="dialog"><button class="solid">知道了</button></form>
+</dialog>
+<dialog id="confirm" aria-labelledby="question"><h2 id="question">重置全部计时？</h2><p>全场及每页用时都会归零，保留当前页。</p>
+<form method="dialog"><button class="outlined" value="cancel" autofocus>取消</button><button class="solid" value="reset">确认重置</button></form>
+</dialog>
+<div class="plain"><h1>AI时代的内核维护智能化实践</h1><p>曹平　正文19分钟，预留1分钟</p><section><h2>P01　AI时代的内核维护智能化实践</h2><small>00:00–00:40　先讲AI在研发中的应用，再带出发行版内核长期维护的特点。</small><p class="prompt">AI已经可以参与研发的多个环节。放到内核长期维护中，它能帮团队解决哪些问题？</p><p>各位好，我是中移（苏州）软件技术有限公司的曹平。今天跟大家分享的题目是《AI时代的内核维护智能化实践》。</p><p>这几年，AI正在改变我们读代码、写代码和做测试的方式。我们做发行版的内核维护，一项上游改动，往往要在多个版本上反复分析、适配和验证。</p><p class="prompt">在这些工作中，哪些难题可以借助AI来解决？这是今天想跟大家交流的。</p></section><section><h2>P02　目录</h2><small>00:40–01:05　顺着目录带过，把重点留给后半场的实践。</small><p class="prompt">先看AI能做什么，再看内核维护最需要解决什么。</p><p>我先从AI辅助研发的趋势和内核维护现状讲起，看看团队面临哪四类挑战。</p><p>后半部分，重点分享我们在漏洞修复、热补丁、上游代码回合和自动化验证上的做法。</p><p class="prompt">先看软件研发。</p></section><section><h2>P03　AI正在融入软件研发流程</h2><small>01:05–02:30　左图讲使用率，右图讲应用范围。年末预测只作补充。</small><p class="prompt">AI的应用从辅助编码扩展到了需求理解、测试和代码审查。</p><p>过去几年，AI在软件研发中的应用有两个明显的变化。</p><p>一个是使用的人多了。左边是Stack Overflow的开发者调查。2023年，受访者中在开发流程里使用AI工具的比例是44%。2024年升到62%，2025年达到79%。也就是说，五位受访开发者里，大约有四位已经在用。</p><p>另一个变化是使用范围扩大了。看右边，写代码之前，可以让AI帮我们梳理需求、读懂已有的实现。代码写完以后，还可以用它设计测试、分析失败原因，辅助代码审查。</p><p>这对内核维护很有吸引力。我们经常碰到这样的情况，一份补丁最后只改几行，花时间最多的却是读懂几年前的代码，再弄清这次修改会影响谁。</p><p class="prompt">这样的分析要做多少次？我们拿内核漏洞处置来看。</p></section><section><h2>P04　CVE披露显著增长，内核提权漏洞已被实际利用</h2><small>02:30–04:20　先比较两年曲线，再看下方两个案例。讲出日常处理量和紧急响应的双重压力。</small><p class="prompt">日常要逐条研判更多漏洞，重大安全事件又要求团队迅速给出可用的修复。</p><p>这张图是Linux内核CNA发布的CVE记录。请看2025年和2026年两条曲线。</p><p>到6月底，两年的累计数只差19条。从7月开始，曲线很快拉开了。单看第三季度，去年新增1323条，今年新增4585条，是去年同期的3.47倍。到10月底，今年累计8197条，同比增长81.5%。</p><p>8197条记录，落到我们维护的产品上，首先要逐条判断。哪些版本有相关代码？哪些配置启用了这个功能？本地有没有等效修复？即便结论是不受影响，也要先做完这些分析。</p><p>再看下面的Copy Fail和Dirty Frag。这两起漏洞都涉及页缓存被越权修改，可能导致本地提权。漏洞一旦被实际利用，用户马上就会问，我运行的版本有风险吗？什么时候能修？业务要不要停？</p><p>这给团队带来了双重压力。日常要分析的记录多了，遇到紧急问题，还要在很短的时间里给出判断和方案。</p><p class="prompt">为什么上游已经给出了修复，我们还需要做这么多工作？这就涉及内核长期维护的几个特点。</p></section><section><h2>P05　内核长期维护面临的四类关键约束</h2><small>04:20–06:30　按01到04讲。把跨版本改代码和梳理历史依赖分开讲清楚。</small><p class="prompt">上游给出一份修复，维护团队要让它在不同版本上正确工作，按业务要求交付，还要有条件验证。</p><p>上游在持续演进，用户为了保持业务稳定，往往会在同一个内核版本上运行很长时间。两边的差异越积越多，维护团队要面对四类挑战。</p><p>第一，版本差异。上游在一个公共函数里修了问题，旧分支可能还没有这个函数，同样的逻辑分散在几个地方。我们得先弄明白上游为什么改，再找到旧版本里真正需要修改的位置。</p><p>第二，业务窗口。安全问题有处置时限，现网业务也有自己的维护计划。修复今天就要交付，下一次允许重启却可能在几周以后。对适合在线修复的问题，团队还得为用户正在运行的内核制作热补丁。</p><p>第三，依赖关系。即使找到了要改的位置，也得弄清楚上游这次改动依赖哪些历史提交。比如上游调整过锁的使用方式，而本地有自己的实现。哪些改动必须一起带回来，哪些本地已经具备，需要逐项核实。</p><p>第四，验证成本。一个改动放到多个分支，再叠加不同的架构和内核配置，要验证的组合很快就多起来了。测试机器和交付时间都有限，怎么把资源用在最可能出问题的地方？</p><p>每多维护一个版本，我们就得再读一遍相关代码，比对差异，梳理依赖，考虑怎么测试。</p><p class="prompt">再回想刚才讲的AI能力。读代码、分析变更、设计测试，恰好能帮我们分担这些重复工作。</p></section><section><h2>P06　AI贯穿修复、交付与验证的关键环节</h2><small>06:30–08:00　按上方三栏逐一回应前三项挑战。最后指向底部，说明第四项支撑前三项。</small><p class="prompt">从漏洞修复、热补丁制作和上游代码回合入手，三类任务共用一套验证机制。</p><p>我们从三项日常工作入手。让AI先分析差异、提出方案，再用构建和测试工具验证方案能不能用。</p><p>先看漏洞修复。面对不同版本，AI先分析上游修复了什么，再结合目标分支的代码生成候选补丁，附上修改依据。</p><p>再看紧急交付。业务等不到重启窗口，我们就要评估能不能在线修复。确认用户运行的具体构建，制作匹配的热补丁，再独立验证。</p><p>第三是上游代码回合。依赖关系复杂，我们就先比较上游要求和本地实现。缺什么补什么，保留改动来源。</p><p>下面是三类工作共用的测试质量门禁。AI根据变更风险规划测试，测试工具记录实际结果，发现漏测再补测。这样，有限的资源可以优先用到关键路径上。</p><p class="prompt">下面分开讲。先看漏洞修复，怎样让AI读懂一份上游补丁，并把它用到旧分支上。</p></section><section><h2>P07　修复语义驱动的LLM候选补丁生成</h2><small>08:00–10:20　用更新两项配置的假设场景讲修复语义，再用回归失败解释RACE如何扩展上下文。</small><p class="prompt">同一份上游修复，目标可以共用，改法要在每个分支上重新找。</p><p>我们做跨版本修复时，先把两个问题分开。上游为什么要改？在我们维护的版本上，具体该怎么改？前一个问题，分析一次，几个分支可以共用。后一个问题，得回到各自的代码里找答案。</p><p>举个例子。假设用户一次改两项配置，第一项写进去了，才发现第二项不合法。接口返回失败，配置却改了一半。上游的补丁可能只挪了一行赋值，把它放到所有检查之后。</p><p>我们让大模型对照修改前后的代码，结合问题描述，把这行改动背后的要求提炼出来。只要更新失败，原配置就必须保持不变。这就是我们说的修复语义。</p><p>可旧版本把两项配置拆到了不同函数里，该给模型看哪段代码呢？我们用RACE按需扩展上下文。围绕刚才的要求，先沿数据流找到修改配置的位置，再查调用关系和控制流，看看写入之后，还有哪些路径可能返回失败。</p><p>拿到这些上下文，AI就能结合旧版接口给出候选补丁。比如把两项参数的校验都提前，通过后再写入。</p><p>如果回归测试发现，原本允许单独修改一项，现在却报错了，下一轮我们就补查参数省略时的处理逻辑，让模型结合这段代码修订补丁。</p><p>所以，第一轮查什么，取决于修复目标。接下来还要查什么，看验证暴露了什么问题。</p><p class="prompt">源码改好了，业务等不到下次重启，怎么把修复送到运行中的内核里？</p></section><section><h2>P08　AI增强的内核热补丁制作与验证</h2><small>10:20–12:20　先讲差分构建为什么要求基线一致，再讲AI在构建前后各做了什么。</small><p class="prompt">先匹配目标构建，再验证运行效果。AI负责辅助适配、补齐测试和分析失败原因。</p><p>同一份源码补丁，在两套内核上都能编译通过。做成热补丁，两边就能共用吗？</p><p>单凭编译通过，还判断不了。我们用kpatch-build，在相同条件下分别编译修复前后的代码，比较目标文件，把需要替换的函数和相关信息做成补丁模块。启用后，内核会在任务能够安全切换时，把相应的函数调用转到新的实现上。</p><p>为什么要追溯到用户正在运行的那一次构建？假如编译器或配置变了，哪怕源码一行没改，编出来的函数也可能不同。所以要核对源码、配置和工具链，确认原始构建跟运行中的内核匹配。关键参数对不上，就暂停交付。</p><p>AI在这里主要帮我们做适配和验证。构建前，假如旧分支缺了一个上游接口，AI可以根据调用上下文寻找本地替代方案，生成适配代码，再根据编译反馈修订。</p><p>构建后，我们在独立环境里确认模块能加载、任务能完成切换。至于修复是否生效，AI会对照修复目标，找出现有脚本没测到的情况，补充用例。测试失败了，再结合日志和代码分析原因。</p><p class="prompt">刚才说旧分支缺个接口。做上游代码回合时，要把引入它的那一串提交都带回来吗？</p></section><section><h2>P09　上游代码回合：语义有效差集与受控Replay</h2><small>12:20–14:20　从“缺一个接口，要不要带回整串提交”讲起。重点讲清哪些改动可以省，凭什么省。</small><p class="prompt">AI帮助对照两套不同的实现。核实本地已经满足的条件，才能决定哪些上游改动可以省去。</p><p>顺着提交历史往前追，为了引入一个接口，可能要带进好几次重构。我们的做法是先问，这个接口替上游解决了什么问题？在本地，谁在做同样的事？</p><p>比如上游把尾部空间检查收进了一个公共函数，要求写入以前，先确认空间足够。本地没有这个公共函数，但有些调用者可能自己做过检查。</p><p>我们让AI把上游这条要求和本地实现对应起来，找出哪些调用者做过检查、检查在哪里、哪些路径可能遗漏了。</p><p>举个例子。调用者确实检查过空间，可如果检查完又追加了一段数据，剩余空间就变了。原来的判断还算数吗？所以对AI找出的每一处检查，都得沿实际路径核实，到写入时它是否仍然有效。</p><p>扣掉本地已经满足的部分，剩下要补的就是语义有效差集。围绕这部分改动，再核实接口、锁和对象生命周期，只引入必要的依赖。前提弄不清，就停下来交给维护人员复核。这就是受控Replay。</p><p>回到这个例子。如果只有一条路径缺少有效检查，而且本地接口已经够用，那就只补这一处，前面那些重构都可以省下来。</p><p class="prompt">改动范围缩小了，怎么确认测试也确实跑到了这些地方？</p></section><section><h2>P10　AI驱动的内核代码变更自适应验证</h2><small>14:20–16:40　用“重试用尽”讲清为什么全通过仍可能漏测。重点讲AI如何决定下一轮测什么。</small><p class="prompt">AI根据变更设计用例，再根据实际覆盖补测。KUnit验证行为，GCOV记录执行范围，门禁规则决定准入。</p><p>假设这次改的是重试次数用尽之后的处理逻辑。回归测试全过了，可一看执行记录，每个用例第一次调用就成功了。那我们刚改的这段代码，测到了吗？</p><p>显然没有。我们的思路是先从变更推导测试目标，再用执行结果调整下一轮测试。AI先分析调用关系和内核配置，找出走到那段代码需要满足的条件。</p><p>拿重试来说，AI可以生成两组KUnit用例。一组让底层操作连续失败，检查达到上限时是否停止，返回的错误码对不对。另一组让它在最后一次允许的尝试中成功，看看会不会提前放弃。</p><p>允许尝试多少次，得从接口约定里找。假如照着新代码里的循环条件写预期，代码少循环一次，测试也跟着少算一次，结果照样通过。</p><p>执行时，KUnit核对调用次数和返回值，GCOV告诉我们目标分支到底有没有走到。</p><p>如果没走到，AI就结合覆盖记录和代码分析原因。比如只模拟了第一次失败，第二次就返回成功，那就调整模拟条件。如果相关功能根本没编进来，就要换配置。上一轮漏在哪里，决定下一轮怎么补测。</p><p>这些补测任务由调度智能体统一安排，执行智能体根据节点环境和负载主动领取。能否准入，由门禁规则根据行为和覆盖结果判定，证据不足就交给人工复核。</p><p class="prompt">这些能力延伸到运维阶段，还能帮我们解决哪些问题？</p></section><section><h2>P11　2027年内核运维智能体建设规划</h2><small>16:40–18:20　分别用一个现场问题带出三个智能体。这里讲2027年规划。</small><p class="prompt">把研发阶段积累的代码分析、版本管理和测试能力，延伸到故障诊断、用户咨询和版本回归。</p><p>2027年，我们计划建设三个内核运维智能体。</p><p>第一，内核崩溃了，从哪里查起？我们计划用CrashLens结合vmcore、串口日志和业务日志还原现场，根据调用栈、异常指令和源码定位原因，给出候选补丁和分析依据，交由研发人员复核。</p><p>第二，用户手里的版本到底修了没有？研发说已经合入了，用户安装的却可能是上个月发布的版本。我们希望通过内核智能客服KernelAssistant，把补丁合入和版本发布区分开，告诉用户哪个版本包含修复、什么时候发布、公告在哪里，也能查询具体特性的支持情况。</p><p>第三，新版本有没有引入回退？我们计划让KernelRegress自动安装新构建的内核RPM包，重启后核对实际运行版本，执行预设的内核测试用例。发现功能异常或性能回退，就保留现场，把失败用例和日志发给研发人员。</p><p class="prompt">最后，回到开场提到的那个问题。</p></section><section><h2>P12　致谢</h2><small>18:20–19:00　收束到维护周期与交付质量。面向听众，停顿后致谢。</small><p class="prompt">AI帮助团队复用分析结果，工程师聚焦版本差异，每个分支都要实际验证。</p><p>同一项上游改动，要维护多个版本，AI到底能帮上什么忙？我们的体会是，上游为什么改，分析清楚了就可以复用。每个版本有什么差异，让AI帮忙找。改得对不对，还得在各自的环境里验证。</p><p>我们希望这项工作最终能让用户更早知道自己的版本是否受影响，更快拿到可靠的修复。</p><p class="prompt">谢谢大家，欢迎交流。</p></section></div>
+<script>
+'use strict';
+const data = {"title":"AI时代的内核维护智能化实践","speaker":"曹平","slides":[{"n":1,"title":"AI时代的内核维护智能化实践","name":"开场","label":"AI与内核维护","sec":40,"cue":"先讲AI在研发中的应用，再带出发行版内核长期维护的特点。","key":"AI已经可以参与研发的多个环节。放到内核长期维护中，它能帮团队解决哪些问题？","outline":["AI正在改变开发者读代码、写代码、做测试的方式","发行版要同时维护多个内核版本","哪些重复工作值得交给AI？"],"paragraphs":["各位好，我是中移（苏州）软件技术有限公司的曹平。今天跟大家分享的题目是《AI时代的内核维护智能化实践》。","这几年，AI正在改变我们读代码、写代码和做测试的方式。我们做发行版的内核维护，一项上游改动，往往要在多个版本上反复分析、适配和验证。"],"bridge":"在这些工作中，哪些难题可以借助AI来解决？这是今天想跟大家交流的。"},{"n":2,"title":"目录","name":"目录","label":"今天讲什么","sec":25,"cue":"顺着目录带过，把重点留给后半场的实践。","key":"先看AI能做什么，再看内核维护最需要解决什么。","outline":["研发趋势和维护现状","四类挑战与应对思路","三项维护实践和共同的测试门禁"],"paragraphs":["我先从AI辅助研发的趋势和内核维护现状讲起，看看团队面临哪四类挑战。","后半部分，重点分享我们在漏洞修复、热补丁、上游代码回合和自动化验证上的做法。"],"bridge":"先看软件研发。"},{"n":3,"title":"AI正在融入软件研发流程","name":"研发趋势","label":"AI的应用范围","sec":85,"cue":"左图讲使用率，右图讲应用范围。年末预测只作补充。","key":"AI的应用从辅助编码扩展到了需求理解、测试和代码审查。","outline":["2023至2025年，使用率从44%升至79%","从读代码、写代码，扩展到生成测试、辅助审查","维护工作里，读懂旧代码和判断影响尤其费时"],"paragraphs":["过去几年，AI在软件研发中的应用有两个明显的变化。","一个是使用的人多了。左边是Stack Overflow的开发者调查。2023年，受访者中在开发流程里使用AI工具的比例是44%。2024年升到62%，2025年达到79%。也就是说，五位受访开发者里，大约有四位已经在用。","另一个变化是使用范围扩大了。看右边，写代码之前，可以让AI帮我们梳理需求、读懂已有的实现。代码写完以后，还可以用它设计测试、分析失败原因，辅助代码审查。","这对内核维护很有吸引力。我们经常碰到这样的情况，一份补丁最后只改几行，花时间最多的却是读懂几年前的代码，再弄清这次修改会影响谁。"],"bridge":"这样的分析要做多少次？我们拿内核漏洞处置来看。"},{"n":4,"title":"CVE披露显著增长，内核提权漏洞已被实际利用","name":"维护现状","label":"漏洞披露与响应压力","sec":110,"cue":"先比较两年曲线，再看下方两个案例。讲出日常处理量和紧急响应的双重压力。","key":"日常要逐条研判更多漏洞，重大安全事件又要求团队迅速给出可用的修复。","outline":["1至10月累计发布量从4516条升至8197条","上半年只差19条，第三季度新增量相差最明显","Copy Fail和Dirty Frag带来紧急响应需求","每个产品分支都要核对影响范围、已有修复和交付方式"],"paragraphs":["这张图是Linux内核CNA发布的CVE记录。请看2025年和2026年两条曲线。","到6月底，两年的累计数只差19条。从7月开始，曲线很快拉开了。单看第三季度，去年新增1323条，今年新增4585条，是去年同期的3.47倍。到10月底，今年累计8197条，同比增长81.5%。","8197条记录，落到我们维护的产品上，首先要逐条判断。哪些版本有相关代码？哪些配置启用了这个功能？本地有没有等效修复？即便结论是不受影响，也要先做完这些分析。","再看下面的Copy Fail和Dirty Frag。这两起漏洞都涉及页缓存被越权修改，可能导致本地提权。漏洞一旦被实际利用，用户马上就会问，我运行的版本有风险吗？什么时候能修？业务要不要停？","这给团队带来了双重压力。日常要分析的记录多了，遇到紧急问题，还要在很短的时间里给出判断和方案。"],"bridge":"为什么上游已经给出了修复，我们还需要做这么多工作？这就涉及内核长期维护的几个特点。"},{"n":5,"title":"内核长期维护面临的四类关键约束","name":"四类挑战","label":"长期维护的难点","sec":130,"cue":"按01到04讲。把跨版本改代码和梳理历史依赖分开讲清楚。","key":"上游给出一份修复，维护团队要让它在不同版本上正确工作，按业务要求交付，还要有条件验证。","outline":["版本差异。同一项修复，在旧分支上应该改哪里？","业务窗口。重启时间晚于处置时限，怎么交付？","依赖演进。上游一串历史改动，哪些确实要带回来？","测试资源。分支、架构、配置交叉，优先验证什么？"],"paragraphs":["上游在持续演进，用户为了保持业务稳定，往往会在同一个内核版本上运行很长时间。两边的差异越积越多，维护团队要面对四类挑战。","第一，版本差异。上游在一个公共函数里修了问题，旧分支可能还没有这个函数，同样的逻辑分散在几个地方。我们得先弄明白上游为什么改，再找到旧版本里真正需要修改的位置。","第二，业务窗口。安全问题有处置时限，现网业务也有自己的维护计划。修复今天就要交付，下一次允许重启却可能在几周以后。对适合在线修复的问题，团队还得为用户正在运行的内核制作热补丁。","第三，依赖关系。即使找到了要改的位置，也得弄清楚上游这次改动依赖哪些历史提交。比如上游调整过锁的使用方式，而本地有自己的实现。哪些改动必须一起带回来，哪些本地已经具备，需要逐项核实。","第四，验证成本。一个改动放到多个分支，再叠加不同的架构和内核配置，要验证的组合很快就多起来了。测试机器和交付时间都有限，怎么把资源用在最可能出问题的地方？","每多维护一个版本，我们就得再读一遍相关代码，比对差异，梳理依赖，考虑怎么测试。"],"bridge":"再回想刚才讲的AI能力。读代码、分析变更、设计测试，恰好能帮我们分担这些重复工作。"},{"n":6,"title":"AI贯穿修复、交付与验证的关键环节","name":"解题思路","label":"团队如何应对","sec":90,"cue":"按上方三栏逐一回应前三项挑战。最后指向底部，说明第四项支撑前三项。","key":"从漏洞修复、热补丁制作和上游代码回合入手，三类任务共用一套验证机制。","outline":["版本差异。提取修复意图，结合目标代码生成候选补丁","交付时限。对准运行中的内核构建，制作并独立验证热补丁","依赖演进。比较上游要求和本地现状，确定必要改动","验证成本。根据变更风险安排测试，根据覆盖结果补测"],"paragraphs":["我们从三项日常工作入手。让AI先分析差异、提出方案，再用构建和测试工具验证方案能不能用。","先看漏洞修复。面对不同版本，AI先分析上游修复了什么，再结合目标分支的代码生成候选补丁，附上修改依据。","再看紧急交付。业务等不到重启窗口，我们就要评估能不能在线修复。确认用户运行的具体构建，制作匹配的热补丁，再独立验证。","第三是上游代码回合。依赖关系复杂，我们就先比较上游要求和本地实现。缺什么补什么，保留改动来源。","下面是三类工作共用的测试质量门禁。AI根据变更风险规划测试，测试工具记录实际结果，发现漏测再补测。这样，有限的资源可以优先用到关键路径上。"],"bridge":"下面分开讲。先看漏洞修复，怎样让AI读懂一份上游补丁，并把它用到旧分支上。"},{"n":7,"title":"修复语义驱动的LLM候选补丁生成","name":"漏洞修复","label":"应对版本差异","sec":140,"cue":"用更新两项配置的假设场景讲修复语义，再用回归失败解释RACE如何扩展上下文。","key":"同一份上游修复，目标可以共用，改法要在每个分支上重新找。","outline":["配置更新失败，原配置应当保持不变","AI对比修复前后，提炼出这条行为要求","RACE沿着读写关系和失败路径找相关代码，模型据此生成改法","回归失败后，补查相关调用者，再修订候选补丁"],"paragraphs":["我们做跨版本修复时，先把两个问题分开。上游为什么要改？在我们维护的版本上，具体该怎么改？前一个问题，分析一次，几个分支可以共用。后一个问题，得回到各自的代码里找答案。","举个例子。假设用户一次改两项配置，第一项写进去了，才发现第二项不合法。接口返回失败，配置却改了一半。上游的补丁可能只挪了一行赋值，把它放到所有检查之后。","我们让大模型对照修改前后的代码，结合问题描述，把这行改动背后的要求提炼出来。只要更新失败，原配置就必须保持不变。这就是我们说的修复语义。","可旧版本把两项配置拆到了不同函数里，该给模型看哪段代码呢？我们用RACE按需扩展上下文。围绕刚才的要求，先沿数据流找到修改配置的位置，再查调用关系和控制流，看看写入之后，还有哪些路径可能返回失败。","拿到这些上下文，AI就能结合旧版接口给出候选补丁。比如把两项参数的校验都提前，通过后再写入。","如果回归测试发现，原本允许单独修改一项，现在却报错了，下一轮我们就补查参数省略时的处理逻辑，让模型结合这段代码修订补丁。","所以，第一轮查什么，取决于修复目标。接下来还要查什么，看验证暴露了什么问题。"],"bridge":"源码改好了，业务等不到下次重启，怎么把修复送到运行中的内核里？"},{"n":8,"title":"AI增强的内核热补丁制作与验证","name":"热补丁","label":"应对紧急交付","sec":120,"cue":"先讲差分构建为什么要求基线一致，再讲AI在构建前后各做了什么。","key":"先匹配目标构建，再验证运行效果。AI负责辅助适配、补齐测试和分析失败原因。","outline":["同一份源码修复，为什么还要区分用户实际运行的构建？","固定构建条件，比较修复前后的目标文件，提取需要替换的函数","AI在构建前适配接口，在验证时补用例、分析日志","分别确认模块是否加载、任务是否完成切换、修复是否生效"],"paragraphs":["同一份源码补丁，在两套内核上都能编译通过。做成热补丁，两边就能共用吗？","单凭编译通过，还判断不了。我们用kpatch-build，在相同条件下分别编译修复前后的代码，比较目标文件，把需要替换的函数和相关信息做成补丁模块。启用后，内核会在任务能够安全切换时，把相应的函数调用转到新的实现上。","为什么要追溯到用户正在运行的那一次构建？假如编译器或配置变了，哪怕源码一行没改，编出来的函数也可能不同。所以要核对源码、配置和工具链，确认原始构建跟运行中的内核匹配。关键参数对不上，就暂停交付。","AI在这里主要帮我们做适配和验证。构建前，假如旧分支缺了一个上游接口，AI可以根据调用上下文寻找本地替代方案，生成适配代码，再根据编译反馈修订。","构建后，我们在独立环境里确认模块能加载、任务能完成切换。至于修复是否生效，AI会对照修复目标，找出现有脚本没测到的情况，补充用例。测试失败了，再结合日志和代码分析原因。"],"bridge":"刚才说旧分支缺个接口。做上游代码回合时，要把引入它的那一串提交都带回来吗？"},{"n":9,"title":"上游代码回合：语义有效差集与受控Replay","name":"上游回合","label":"应对依赖演进","sec":120,"cue":"从“缺一个接口，要不要带回整串提交”讲起。重点讲清哪些改动可以省，凭什么省。","key":"AI帮助对照两套不同的实现。核实本地已经满足的条件，才能决定哪些上游改动可以省去。","outline":["缺少上游提交，既可能缺功能，也可能只是实现不同","把上游要求同本地路径逐一比对，找出还没满足的部分","AI提出可能等效的实现，沿实际代码核对它成立的条件","补齐缺少的行为和必要依赖，依据不足时转人工复核"],"paragraphs":["顺着提交历史往前追，为了引入一个接口，可能要带进好几次重构。我们的做法是先问，这个接口替上游解决了什么问题？在本地，谁在做同样的事？","比如上游把尾部空间检查收进了一个公共函数，要求写入以前，先确认空间足够。本地没有这个公共函数，但有些调用者可能自己做过检查。","我们让AI把上游这条要求和本地实现对应起来，找出哪些调用者做过检查、检查在哪里、哪些路径可能遗漏了。","举个例子。调用者确实检查过空间，可如果检查完又追加了一段数据，剩余空间就变了。原来的判断还算数吗？所以对AI找出的每一处检查，都得沿实际路径核实，到写入时它是否仍然有效。","扣掉本地已经满足的部分，剩下要补的就是语义有效差集。围绕这部分改动，再核实接口、锁和对象生命周期，只引入必要的依赖。前提弄不清，就停下来交给维护人员复核。这就是受控Replay。","回到这个例子。如果只有一条路径缺少有效检查，而且本地接口已经够用，那就只补这一处，前面那些重构都可以省下来。"],"bridge":"改动范围缩小了，怎么确认测试也确实跑到了这些地方？"},{"n":10,"title":"AI驱动的内核代码变更自适应验证","name":"自适应验证","label":"应对验证成本","sec":140,"cue":"用“重试用尽”讲清为什么全通过仍可能漏测。重点讲AI如何决定下一轮测什么。","key":"AI根据变更设计用例，再根据实际覆盖补测。KUnit验证行为，GCOV记录执行范围，门禁规则决定准入。","outline":["假设改的是重试用尽后的处理，已有用例第一次就成功了","先依据接口约定确定预期，再让AI设计连续失败和最后一次成功两类输入","KUnit核对返回值和调用次数，GCOV确认目标分支是否执行","AI根据覆盖缺口补测试条件，智能体调度执行，门禁按规则判定"],"paragraphs":["假设这次改的是重试次数用尽之后的处理逻辑。回归测试全过了，可一看执行记录，每个用例第一次调用就成功了。那我们刚改的这段代码，测到了吗？","显然没有。我们的思路是先从变更推导测试目标，再用执行结果调整下一轮测试。AI先分析调用关系和内核配置，找出走到那段代码需要满足的条件。","拿重试来说，AI可以生成两组KUnit用例。一组让底层操作连续失败，检查达到上限时是否停止，返回的错误码对不对。另一组让它在最后一次允许的尝试中成功，看看会不会提前放弃。","允许尝试多少次，得从接口约定里找。假如照着新代码里的循环条件写预期，代码少循环一次，测试也跟着少算一次，结果照样通过。","执行时，KUnit核对调用次数和返回值，GCOV告诉我们目标分支到底有没有走到。","如果没走到，AI就结合覆盖记录和代码分析原因。比如只模拟了第一次失败，第二次就返回成功，那就调整模拟条件。如果相关功能根本没编进来，就要换配置。上一轮漏在哪里，决定下一轮怎么补测。","这些补测任务由调度智能体统一安排，执行智能体根据节点环境和负载主动领取。能否准入，由门禁规则根据行为和覆盖结果判定，证据不足就交给人工复核。"],"bridge":"这些能力延伸到运维阶段，还能帮我们解决哪些问题？"},{"n":11,"title":"2027年内核运维智能体建设规划","name":"2027年规划","label":"从研发到运维","sec":100,"cue":"分别用一个现场问题带出三个智能体。这里讲2027年规划。","key":"把研发阶段积累的代码分析、版本管理和测试能力，延伸到故障诊断、用户咨询和版本回归。","outline":["CrashLens。结合vmcore和日志还原现场，给出根因分析和候选补丁","KernelAssistant。核实修复状态，区分合入和发布，查询特性支持情况","KernelRegress。安装新内核，核对运行版本，跑用例并报告回退"],"paragraphs":["2027年，我们计划建设三个内核运维智能体。","第一，内核崩溃了，从哪里查起？我们计划用CrashLens结合vmcore、串口日志和业务日志还原现场，根据调用栈、异常指令和源码定位原因，给出候选补丁和分析依据，交由研发人员复核。","第二，用户手里的版本到底修了没有？研发说已经合入了，用户安装的却可能是上个月发布的版本。我们希望通过内核智能客服KernelAssistant，把补丁合入和版本发布区分开，告诉用户哪个版本包含修复、什么时候发布、公告在哪里，也能查询具体特性的支持情况。","第三，新版本有没有引入回退？我们计划让KernelRegress自动安装新构建的内核RPM包，重启后核对实际运行版本，执行预设的内核测试用例。发现功能异常或性能回退，就保留现场，把失败用例和日志发给研发人员。"],"bridge":"最后，回到开场提到的那个问题。"},{"n":12,"title":"致谢","name":"致谢","label":"回到用户的感受","sec":40,"cue":"收束到维护周期与交付质量。面向听众，停顿后致谢。","key":"AI帮助团队复用分析结果，工程师聚焦版本差异，每个分支都要实际验证。","outline":["少花时间反复查代码、比版本、找依赖","把精力留给关键判断，用实际测试核对修复效果","回到用户关心的响应速度和交付质量"],"paragraphs":["同一项上游改动，要维护多个版本，AI到底能帮上什么忙？我们的体会是，上游为什么改，分析清楚了就可以复用。每个版本有什么差异，让AI帮忙找。改得对不对，还得在各自的环境里验证。","我们希望这项工作最终能让用户更早知道自己的版本是否受影响，更快拿到可靠的修复。"],"bridge":"谢谢大家，欢迎交流。"}]};
+const $ = id => document.getElementById(id);
+const slides=data.slides, last=slides.length-1, rail=matchMedia('(max-width:1010px)');
+const pad=n=>String(n).padStart(2,'0'), stamp=s=>pad(Math.floor(s/60))+':'+pad(Math.floor(s%60));
+const cueTimes=[0];
+for(const s of slides) cueTimes.push(cueTimes.at(-1)+Number(s.sec));
+const target=cueTimes.at(-1), limit=target+60;
+let current=0,brief=false,size=innerWidth<=720?20:24,collapsed=false;
+let pageSeconds=slides.map(()=>0),epoch=null;
+const entries=[];
+document.title=data.title+'　现场提词';
+$('deck').textContent=data.title;$('speaker').textContent=data.speaker;
+$('identity').textContent=data.title+'　'+data.speaker;
+$('endNumber').textContent=pad(slides.length);
+$('length').textContent='共'+slides.length+'页';
+$('plan').textContent='讲稿'+(target%60===0?target/60+'分钟':stamp(target))+'，预留1分钟';
+$('totalGoal').textContent='/ '+stamp(limit);
+$('timebar').style.setProperty('--limit',target/limit*100+'%');
+function speakStatus(text){$('announce').textContent=text}
+function tag(el,clazz,content){const e=document.createElement(el);e.className=clazz;e.textContent=content;return e}
+slides.forEach((s,i)=>{
+ const b=document.createElement('button');
+ b.append(tag('span','num',pad(s.n)),tag('span','',s.n===1?'开场':s.n<3||s.n>10?s.name:s.label),tag('time','',stamp(s.sec)));
+ b.setAttribute('aria-label','第'+s.n+'页，'+s.title+'，建议'+stamp(s.sec));
+ b.addEventListener('click',()=>{select(i);if($('drawer').open)$('drawer').close()});
+ $('list').appendChild(b);entries.push(b)
+});
+function showActive(){
+ const list=$('list'), b=entries[current], a=list.getBoundingClientRect(), r=b.getBoundingClientRect();
+ if(r.bottom>a.bottom)list.scrollTop+=r.bottom-a.bottom+5;
+ if(r.top<a.top)list.scrollTop+=r.top-a.top-5
+}
+function layout(){
+ const open=!rail.matches&&!collapsed, modal=$('drawer').open;
+ $('slot').hidden=!open;
+ $('app').classList.toggle('closed',!open);
+ $('menu').setAttribute('aria-expanded',String(open||modal));
+ $('length').hidden=modal;$('closeMenu').hidden=!modal;
+ if(open||modal)showActive()
+}
+$('menu').onclick=()=>{
+ if(rail.matches){
+  $('drawer').appendChild($('navigation'));$('drawer').showModal();layout();$('closeMenu').focus();showActive()
+ }else{collapsed=!collapsed;layout()}
+};
+$('closeMenu').onclick=()=>$('drawer').close();
+$('drawer').addEventListener('click',e=>{if(e.target===$('drawer'))$('drawer').close()});
+$('drawer').onclose=()=>{$('slot').appendChild($('navigation'));layout()};
+function resize(){if(!rail.matches&&$('drawer').open)$('drawer').close();layout();fitPage()}
+window.addEventListener('resize',resize);
+function offset(now){return epoch===null?0:(now-epoch)/1000}
+function save(now){
+ if(epoch!==null){pageSeconds[current]+=offset(now);epoch=now}
+}
+function update(){
+ const live=offset(performance.now()),used=pageSeconds.reduce((a,b)=>a+b,0)+live,here=pageSeconds[current]+live;
+ const on=epoch!==null, late=used>=limit, reserve=used>=target&&!late, over=here>=slides[current].sec;
+ $('totalTime').textContent=stamp(used);$('pageTime').textContent=stamp(here);
+ $('totalLabel').textContent=late?'全场超时':reserve?'预留时间内':on?'全场用时':used>0?'已暂停':'全场用时';
+ $('pageLabel').textContent=over?'本页超时':'本页用时';
+ $('total').classList.toggle('warn',reserve);$('total').classList.toggle('late',late);
+ $('pageClock').classList.toggle('warn',over);
+ $('progress').style.width=Math.min(100,used/limit*100)+'%';
+ $('progress').style.background=late?'#b73522':reserve?'#ba6716':'var(--blue)';
+ $('start').classList.toggle('running',on);
+ $('symbol').setAttribute('d',on?'M6 5h3v14H6ZM15 5h3v14h-3Z':'M6 4 19 12 6 20Z');
+ $('action').textContent=on?'暂停':used>0?'继续':'开始';
+ $('reset').disabled=!on&&used===0
+}
+function toggle(){
+ const now=performance.now();
+ if(epoch===null)epoch=now;else{save(now);epoch=null}
+ keepAwake();update();speakStatus(epoch===null?'计时已暂停':'计时中')
+}
+$('start').onclick=toggle;
+$('reset').onclick=()=>{$('confirm').returnValue='';$('confirm').showModal()};
+$('confirm').onclose=()=>{
+ if($('confirm').returnValue!=='reset')return;
+ epoch=null;keepAwake();pageSeconds.fill(0);update();speakStatus('计时已重置');$('start').focus({preventScroll:true})
+};
+setInterval(()=>{if(epoch!==null)update()},250);
+function mode(v){
+ brief=v;$('full').setAttribute('aria-pressed',String(!brief));$('brief').setAttribute('aria-pressed',String(brief));
+ $('shortBlock').hidden=!brief;$('bodyText').hidden=brief;$('reader').scrollTop=0;fitPage()
+}
+$('full').onclick=()=>mode(false);$('brief').onclick=()=>mode(true);
+const mobile=matchMedia('(max-width:720px),(max-height:500px) and (max-width:1010px)');
+const article=document.querySelector('#reader article');
+const steps=slides.map(()=> $('steps').appendChild(document.createElement('span')));
+let autoFit=true;
+function fontSize(px){
+ size=px;
+ document.documentElement.style.setProperty('--size',px+'px');
+ $('fontValue').textContent=px;
+ $('less').disabled=px<=10;
+ $('more').disabled=px>=42
+}
+function fitPage(){
+ const r=$('reader');
+ if(!autoFit||!r.clientHeight)return;
+ article.classList.remove('dense','tight');
+ // Measure the rendered Chinese text, including the transition, after wrapping.
+ const fits=px=>{fontSize(px);return article.getBoundingClientRect().height<=r.clientHeight-.5&&r.scrollWidth<=r.clientWidth};
+ const small=mobile.matches;
+ if(!fits(small?17:21)){
+  article.classList.add('dense');
+  if(small&&!fits(15))article.classList.add('tight')
+ }
+ let low=small?10:13,high=small?26:32;
+ while(high-low>=.5){
+  const mid=Math.ceil(low+high)/2;
+  if(fits(mid))low=mid;else high=mid-.5
+ }
+ fontSize(low);
+ r.scrollTop=0
+}
+function zoom(delta){
+ const r=$('reader');
+ const anchor=[...article.querySelectorAll('p,li')].find(e=>e.getClientRects().length&&e.getBoundingClientRect().bottom>r.getBoundingClientRect().top);
+ const before=anchor?.getBoundingClientRect().top;
+ autoFit=delta===0;
+ $('auto').setAttribute('aria-pressed',String(autoFit));
+ if(autoFit){fitPage()}else{
+  fontSize(Math.min(42,Math.max(10,size+delta)));
+  if(anchor&&r.scrollTop>0)r.scrollTop+=anchor.getBoundingClientRect().top-before
+ }
+ speakStatus(autoFit?'自动适应本页':'讲稿字号'+size)
+}
+$('auto').onclick=()=>zoom(0);
+$('less').onclick=()=>zoom(-1);$('more').onclick=()=>zoom(1);
+let lock=null;
+async function keepAwake(){
+ if(!('wakeLock' in navigator))return;
+ if(epoch===null||document.hidden){
+  if(lock)await lock.release().catch(()=>{});
+  lock=null;return
+ }
+ if(!lock||lock.released){
+  try{lock=await navigator.wakeLock.request('screen')}catch{}
+ }
+}
+document.addEventListener('visibilitychange',keepAwake);
+function currentFromHash(){
+ const i=Number(location.hash.slice(1))-1;
+ return Number.isInteger(i)&&i>=0&&i<=last?i:0
+}
+window.addEventListener('hashchange',()=>select(currentFromHash()));
+function select(i){
+ if(i<0||i>last)return;
+ save(performance.now());current=i;
+ const s=slides[i];
+ for(const [k,x] of entries.entries()){if(k===current)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')}
+ for(const [id,text] of Object.entries({topic:s.label,title:s.title,cue:s.cue,key:s.key,bridge:s.bridge,number:pad(s.n),pageTag:'第'+pad(s.n)+'页',planned:'建议时段 '+stamp(cueTimes[i])+'–'+stamp(cueTimes[i+1]),pageGoal:'/ '+stamp(s.sec),following:slides[i+1]?.label||'谢谢大家',comingLabel:i===last?'最后一页':'下一页',bridgeLabel:i===last?'结束语':'转场口播'})) $(id).textContent=text||'';
+ $('bodyText').replaceChildren(...s.paragraphs.map(t=>tag('p','',t)));
+ $('outline').replaceChildren(...s.outline.map(t=>tag('li','',t)));
+ $('hint').hidden=!s.cue;$('bridgeBlock').hidden=!s.bridge;
+ $('prev').disabled=i===0;$('next').disabled=i===last;
+ $('reader').scrollTop=0;
+ $('nextLabel').textContent=i===last?'已到末页':'下一页';
+ steps.forEach((step,k)=>step.className=k<i?'done':k===i?'here':'');
+ if(i!==currentFromHash())try{history.replaceState(null,'','#'+(i+1))}catch{}
+ showActive();update();fitPage();
+ speakStatus('第'+s.n+'页，'+s.title)
+}
+$('prev').onclick=()=>select(current-1);$('next').onclick=()=>select(current+1);
+$('keyboard').onclick=()=>$('shortcuts').showModal();
+document.addEventListener('click',e=>{
+ if(e.detail&&e.target.closest('button')&&!document.querySelector('dialog[open]')&&document.activeElement instanceof HTMLButtonElement)document.activeElement.blur()
+});
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.metaKey||e.ctrlKey||e.isComposing||document.querySelector('dialog[open]'))return;
+ const k=e.key;
+ if(k===' '&&e.target instanceof HTMLButtonElement)return;
+ if(e.repeat&&['ArrowRight','PageDown','ArrowLeft','PageUp',' ','t','T','m','M'].includes(k)){e.preventDefault();return}
+ if(k==='ArrowRight'||k==='PageDown')select(current+1);
+ else if(k==='ArrowLeft'||k==='PageUp')select(current-1);
+ else if(k==='ArrowUp'||k==='ArrowDown')$('reader').scrollBy(0,(k==='ArrowUp'?-1:1)*size*3.5);
+ else if(k===' '||k.toLowerCase()==='t')toggle();
+ else if(k.toLowerCase()==='m')mode(!brief);
+ else if(k==='+'||k==='=')zoom(1);
+ else if(k==='-'||k==='_')zoom(-1);
+ else if(k==='?')$('shortcuts').showModal();
+ else return;
+ e.preventDefault()
+});
+document.documentElement.classList.add('live');
+layout();select(currentFromHash());
+if('ResizeObserver' in window)new ResizeObserver(fitPage).observe($('reader'));
+if(document.fonts)document.fonts.ready.then(fitPage);
+if(location.protocol==='https:'&&location.hostname==='yananetlab.github.io'&&'serviceWorker' in navigator){
+ navigator.serviceWorker.register('./sw.js').catch(()=>{})
+}
+</script>
+</body>
+</html>
