@@ -26,6 +26,10 @@ article{
 h1{display:flex;align-items:baseline;gap:.55em;font-size:clamp(16px,4.6vw,23px);line-height:1.28;
   margin:0 0 .5em;padding-bottom:.34em;border-bottom:1px solid #dbe5ee;color:#173853;text-wrap:balance}
 h1 span{flex:none;color:var(--blue);font-size:.88em;font-variant-numeric:tabular-nums}
+.part{display:flex;align-items:center;justify-content:space-between;background:#5631ae;color:white;
+  border-radius:7px;padding:6px 12px;margin-bottom:.5em;font-size:clamp(16px,4.5vw,21px);line-height:1.25;font-weight:600}
+.part strong{font-size:1.08em;font-variant-numeric:tabular-nums}
+#next.continue{background:#5631ae;font-size:clamp(17px,5vw,22px);gap:5px}
 p{margin:0}
 .read{color:#00763b;background:#e3f8e9}
 .free{color:#ab4800;background:#fff2df}
@@ -56,7 +60,7 @@ svg{width:1.12em;height:1.12em;stroke:currentColor;stroke-width:2.4;fill:none;st
 @media print{
   .live body{display:block;height:auto;overflow:visible}
   .live footer{display:none}
-  article[hidden]{display:block}
+  article[hidden],section[data-part][hidden]{display:block}
   article{break-after:page;font-size:15pt!important}
 }
 </style>
@@ -115,37 +119,51 @@ svg{width:1.12em;height:1.12em;stroke:currentColor;stroke-width:2.4;fill:none;st
   <p><span class="read">再看紧急交付。</span>业务等不到重启窗口，我们就要评估能不能在线修复。确认用户运行的具体构建，制作匹配的热补丁，再独立验证。</p>
   <p><span class="read">第三是上游代码回合。</span> 依赖关系复杂，我们就先比较上游要求和本地实现。缺什么补什么，保留改动来源。</p>
   <p><span class="read">下面是三类工作共用的测试质量门禁。</span>AI根据变更风险规划测试，测试工具记录实际结果，发现漏测再补测。这样，有限的资源可以优先用到关键路径上。</p>
-  <p class="bridge">下面分开讲。先看漏洞修复，怎样让AI读懂一份上游补丁，并把它用到旧分支上。</p>
+  <p class="bridge">接下来，我们按这个顺序，看看这三套系统各自是怎么工作的。</p>
 </article>
 
 <article aria-label="第7页">
   <h1><span>P7</span>修复语义驱动的LLM候选补丁生成</h1>
-  <p>我们做跨版本修复时，先把两个问题分开。<span class="read">上游为什么要改？在我们维护的版本上，具体该怎么改？</span>前一个问题，分析一次，几个分支可以共用。后一个问题，得回到各自的代码里找答案。</p>
-  <p>举个例子。<span class="free">假设用户一次改两项配置，第一项写进去了，才发现第二项不合法。接口返回失败，配置却改了一半。</span>上游的补丁可能只挪了一行赋值，把它放到所有检查之后。</p>
-  <p>我们让大模型对照修改前后的代码，结合问题描述，把这行改动背后的要求提炼出来。<span class="read">只要更新失败，原配置就必须保持不变。这就是我们说的修复语义。</span></p>
-  <p>可旧版本把两项配置拆到了不同函数里，该给模型看哪段代码呢？<span class="read">我们用RACE按需扩展上下文。</span>围绕刚才的要求，先沿数据流找到修改配置的位置，再查调用关系和控制流，看看写入之后，还有哪些路径可能返回失败。</p>
-  <p>拿到这些上下文，AI就能结合旧版接口给出候选补丁。比如把两项参数的校验都提前，通过后再写入。</p>
-  <p><span class="free">如果回归测试发现，原本允许单独修改一项，现在却报错了，下一轮我们就补查参数省略时的处理逻辑，让模型结合这段代码修订补丁。</span></p>
-  <p><span class="read">所以，第一轮查什么，取决于修复目标。接下来还要查什么，看验证暴露了什么问题。</span></p>
-  <p class="bridge">源码改好了，业务等不到下次重启，怎么把修复送到运行中的内核里？</p>
+  <section data-part="1">
+    <div class="part"><strong>P7（1/2）</strong><span>先别翻PPT</span></div>
+    <p><span class="read">第一个是漏洞修复系统，它用AI分析上游补丁，再为我们维护的各个内核版本分别生成候选补丁。</span></p>
+    <p>这里要分清两个问题。<span class="read">上游为什么要改？在我们维护的版本上，具体该怎么改？</span></p>
+    <p><span class="free">举个网卡的例子。假设接收队列RX和发送队列TX的长度原来都是512。用户用一条命令，想把RX调到1024，把TX调到4096。</span></p>
+    <p>驱动先检查RX，没问题，就把它改成了1024。再检查TX，才发现这块网卡的TX最多只支持2048，于是返回失败。</p>
+    <p><span class="read">用户明明看到设置失败，可一查，RX已经变成了1024，TX还停在512。</span>这次设置只改了一半。</p>
+    <p>上游怎么修？先把两个参数都检查完，全部通过了再写入。</p>
+    <p>我们让大模型对比补丁前后的代码，提炼出这次修改要保证的行为。<span class="read">只要设置失败，原来的配置就得保持不变。这就是修复语义。</span></p>
+  </section>
+  <section data-part="2">
+    <div class="part"><strong>P7（2/2）</strong><span>讲完再翻PPT</span></div>
+    <p>那到了旧版本，具体怎么改？假设上游在一个函数里处理RX和TX，旧版却分成了两个函数。上游的补丁没法直接套用。</p>
+    <p><span class="read">这时候，RACE帮我们找出需要给大模型看的代码。</span>它先找到修改RX的位置，再沿着调用关系往下查，看看后面还有哪些地方可能返回失败，比如检查TX的那段代码。</p>
+    <p>大模型拿到这些代码，就能给出候选补丁。比如在调用这两个函数之前，先检查用户传进来的参数。</p>
+    <p><span class="free">假如回归测试发现，过去只改RX也能成功，现在不填TX却报错了，怎么办？</span></p>
+    <p>RACE就再去找旧版怎么处理省略的参数。大模型据此修订补丁，让用户仍然可以单独修改RX。</p>
+    <p><span class="read">第一轮查什么，取决于修复目标。下一轮补查什么，取决于测试暴露了什么问题。</span></p>
+    <p class="bridge">有了源码补丁，接下来就要考虑怎么把修复送到正在运行的内核里。</p>
+  </section>
 </article>
 
 <article aria-label="第8页">
   <h1><span>P8</span>AI增强的内核热补丁制作与验证</h1>
+  <p><span class="read">第二个是热补丁系统，负责制作和验证内核热补丁，让用户不用重启就能修复漏洞。</span></p>
   <p><span class="free">同一份源码补丁，在两套内核上都能编译通过。做成热补丁，两边就能共用吗？</span></p>
   <p><span class="read">单凭编译通过，还判断不了。</span>我们用kpatch-build，在相同条件下分别编译修复前后的代码，比较目标文件，把需要替换的函数和相关信息做成补丁模块。启用后，内核会在任务能够安全切换时，把相应的函数调用转到新的实现上。</p>
   <p>为什么要追溯到用户正在运行的那一次构建？<span class="free">假如编译器或配置变了，哪怕源码一行没改，编出来的函数也可能不同。</span><span class="read">所以要核对源码、配置和工具链，确认原始构建跟运行中的内核匹配。关键参数对不上，就暂停交付。</span></p>
   <p><span class="read">AI在这里主要帮我们做适配和验证。</span>构建前，假如旧分支缺了一个上游接口，AI可以根据调用上下文寻找本地替代方案，生成适配代码，再根据编译反馈修订。</p>
   <p>构建后，我们在独立环境里确认模块能加载、任务能完成切换。<span class="read">至于修复是否生效，AI会对照修复目标，找出现有脚本没测到的情况，补充用例。</span>测试失败了，再结合日志和代码分析原因。</p>
-  <p class="bridge">刚才说旧分支缺个接口。做上游代码回合时，要把引入它的那一串提交都带回来吗？</p>
+  <p class="bridge">刚才讲的是怎么交付修复。接下来，我们看看怎么把上游的改动合到自己的内核里。</p>
 </article>
 
 <article aria-label="第9页">
   <h1><span>P9</span>上游代码回合：语义有效差集与受控Replay</h1>
-  <p>顺着提交历史往前追，为了引入一个接口，可能要带进好几次重构。我们的做法是先问，<span class="read">这个接口替上游解决了什么问题？在本地，谁在做同样的事？</span></p>
-  <p><span class="free">比如上游把尾部空间检查收进了一个公共函数，要求写入以前，先确认空间足够。</span>本地没有这个公共函数，但有些调用者可能自己做过检查。</p>
+  <p><span class="read">第三个是上游代码回合系统，它先对比上游和本地的实现，只把本地还缺的改动和必要的依赖带回来。</span></p>
+  <p>拿刚才提到的接口来说，顺着提交历史往前追，可能要带进好几次重构。我们先问，<span class="read">这个接口替上游解决了什么问题？在本地，谁在做同样的事？</span></p>
+  <p><span class="free">假设上游把尾部空间检查收进了一个公共函数，要求写入以前，先确认空间足够。</span>本地没有这个公共函数，但有些调用者可能自己做过检查。</p>
   <p>我们让AI把上游这条要求和本地实现对应起来，找出哪些调用者做过检查、检查在哪里、哪些路径可能遗漏了。</p>
-  <p>举个例子。<span class="free">调用者确实检查过空间，可如果检查完又追加了一段数据，剩余空间就变了。原来的判断还算数吗？</span>所以对AI找出的每一处检查，都得沿实际路径核实，到写入时它是否仍然有效。</p>
+  <p>可这里有个细节。<span class="free">调用者确实检查过空间，可如果检查完又追加了一段数据，剩余空间就变了。原来的判断还算数吗？</span>所以对AI找出的每一处检查，都得沿实际路径核实，到写入时它是否仍然有效。</p>
   <p><span class="read">扣掉本地已经满足的部分，剩下要补的就是语义有效差集。</span>围绕这部分改动，再核实接口、锁和对象生命周期，只引入必要的依赖。<span class="read">前提弄不清，就停下来交给维护人员复核。这就是受控Replay。</span></p>
   <p>回到这个例子。如果只有一条路径缺少有效检查，而且本地接口已经够用，那就只补这一处，前面那些重构都可以省下来。</p>
   <p class="bridge">改动范围缩小了，怎么确认测试也确实跑到了这些地方？</p>
@@ -180,7 +198,7 @@ svg{width:1.12em;height:1.12em;stroke:currentColor;stroke-width:2.4;fill:none;st
 </article>
 </main>
 <footer aria-label="翻页">
-  <button id="prev" aria-keyshortcuts="ArrowLeft PageUp"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>上一页</button>
+  <button id="prev" aria-keyshortcuts="ArrowLeft PageUp"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span id="backLabel">上一页</span></button>
   <span id="count" aria-live="polite"><strong id="number"></strong> / <span id="total"></span></span>
   <button id="next" aria-keyshortcuts="ArrowRight PageDown"><span id="label">下一页</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
 </footer>
@@ -191,10 +209,17 @@ const pages=Array.from(reader.querySelectorAll('article'));
 const prev=document.getElementById('prev'), next=document.getElementById('next');
 const pad=n=>String(n).padStart(2,'0');
 document.getElementById('total').textContent=pad(pages.length);
+// One slide can have several phone screens. Preserve slide numbers and existing links.
+const screens=pages.flatMap((page,i)=>{
+  const parts=Array.from(page.querySelectorAll("section[data-part]"));
+  return (parts.length?parts:[null]).map((part,k)=>({
+    page,part,slide:i+1,hash:String(i+1)+(k?"-"+(k+1):"")
+  }));
+});
 let current=0;
 
 function fitPage(){
-  const page=pages[current];
+  const page=screens[current].page;
   if(!reader.clientHeight)return;
   // First fit the spoken text, then spend spare height on line and paragraph spacing.
   function fits(){
@@ -220,19 +245,25 @@ function fitPage(){
   largest(0,28,spacing);
 }
 function addressPage(){
-  const i=Number(location.hash.slice(1))-1;
-  return Number.isInteger(i)&&pages[i]?i:0;
+  return Math.max(0,screens.findIndex(s=>s.hash===location.hash.slice(1)));
 }
 function showPage(i){
-  if(!pages[i])return;
+  const screen=screens[i];
+  if(!screen)return;
   current=i;
-  pages.forEach((p,k)=>p.hidden=k!==i);
+  for(const p of pages)p.hidden=p!==screen.page;
+  for(const s of screens)if(s.part)s.part.hidden=s.part!==screen.part;
   prev.disabled=i===0;
-  next.disabled=i===pages.length-1;
-  document.getElementById('label').textContent=next.disabled?'已到末页':'下一页';
-  document.getElementById('number').textContent=pad(i+1);
+  next.disabled=i===screens.length-1;
+  const sameNext=screens[i+1]?.page===screen.page;
+  const samePrev=screens[i-1]?.page===screen.page;
+  next.classList.toggle("continue",sameNext);
+  document.getElementById("backLabel").textContent=samePrev?"上一屏":"上一页";
+  document.getElementById("label").textContent=next.disabled?"已到末页":
+    sameNext?"继续讲P"+screen.slide:screen.part?"下一页 P"+screens[i+1].slide:"下一页";
+  document.getElementById("number").textContent=pad(screen.slide);
   if(i!==addressPage()){
-    try{history.replaceState(null,'','#'+(i+1))}catch{}
+    try{history.replaceState(null,"","#"+screen.hash)}catch{}
   }
   fitPage();
   reader.scrollTop=0;
